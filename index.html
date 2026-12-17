@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spike Chimp — Tower Defense Prototype</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#edf4ff;background:#101923}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#24384a,#101923 65%)}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 22px;border-bottom:1px solid #34495b;background:#142230}
+h1{font-size:clamp(20px,3vw,28px);margin:0;letter-spacing:.3px}h1 span{color:#a7ec63}
+.stats{display:flex;gap:18px;font-weight:700}.stat{color:#a7ec63}
+main{max-width:1100px;margin:20px auto;padding:0 16px}
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+button{font:inherit;color:inherit;border:1px solid #52697d;background:#25394b;border-radius:10px;padding:10px 15px;cursor:pointer;font-weight:700}
+button:hover{background:#314b60}button.active{border-color:#a7ec63;box-shadow:0 0 0 2px #a7ec6340;background:#304b35}
+button:disabled{opacity:.45;cursor:not-allowed}
+.hint{color:#b7c7d5;font-size:14px}
+.board{position:relative;border:1px solid #496176;border-radius:14px;overflow:hidden;background:#213b32;box-shadow:0 18px 45px #0006}
+canvas{display:block;width:100%;height:auto;touch-action:manipulation}
+footer{color:#9eb1c1;font-size:13px;padding:12px 3px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#message{color:#d7e8f5}
+@media(max-width:600px){header{align-items:flex-start;flex-direction:column}.stats{font-size:14px}}
+</style>
+</head>
+<body>
+<header><h1>🐵 Spike Chimp <span>Defense</span></h1><div class="stats"><div>Cash: <span class="stat" id="cash">$650</span></div><div>Towers: <span id="count">0</span></div></div></header>
+<main>
+ <div class="toolbar">
+  <button id="spikeButton" class="active">🐵 Spike Chimp · $200</button>
+  <button id="cancelButton">Cancel placement</button>
+  <span class="hint">Choose a tower, then click an open tile to place it.</span>
+ </div>
+ <div class="board"><canvas id="game" width="960" height="600" aria-label="Tower placement game board"></canvas></div>
+ <footer><span id="message">Spike Chimp selected. Green tiles are valid placement spots.</span><span>Grid: 40 × 40 · Build on grass, not the path.</span></footer>
+</main>
+<script>
+(() => {
+ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+ const cashEl=document.getElementById('cash'),countEl=document.getElementById('count'),messageEl=document.getElementById('message');
+ const spikeButton=document.getElementById('spikeButton'),cancelButton=document.getElementById('cancelButton');
+ const W=960,H=600,CELL=40,COST=200,PATH_WIDTH=76,TOWER_RADIUS=17,RANGE=132;
+ const path=[{x:0,y:300},{x:220,y:300},{x:220,y:140},{x:480,y:140},{x:480,y:460},{x:740,y:460},{x:740,y:260},{x:960,y:260}];
+ let cash=650,towers=[],placing=true,mouse={x:-100,y:-100,inside:false};
+ const segments=path.slice(1).map((p,i)=>({a:path[i],b:p}));
+ function pointSegmentDistance(p,a,b){const dx=b.x-a.x,dy=b.y-a.y;const len=dx*dx+dy*dy;const t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0;return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy))}
+ function onPath(p){return segments.some(s=>pointSegmentDistance(p,s.a,s.b)<PATH_WIDTH/2+TOWER_RADIUS+3)}
+ function towerAt(p){return towers.some(t=>Math.hypot(t.x-p.x,t.y-p.y)<CELL*.8)}
+ function snap(p){return {x:Math.floor(p.x/CELL)*CELL+CELL/2,y:Math.floor(p.y/CELL)*CELL+CELL/2}}
+ function valid(p){return p.x>=CELL/2&&p.x<=W-CELL/2&&p.y>=CELL/2&&p.y<=H-CELL/2&&!onPath(p)&&!towerAt(p)&&cash>=COST}
+ function drawPath(){ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#b6a27b';ctx.lineWidth=PATH_WIDTH+10;ctx.beginPath();ctx.moveTo(path[0].x,path[0].y);path.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));ctx.stroke();ctx.strokeStyle='#dfc99a';ctx.lineWidth=PATH_WIDTH;ctx.stroke();ctx.setLineDash([18,16]);ctx.strokeStyle='#b49d70';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(path[0].x,path[0].y);path.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));ctx.stroke();ctx.restore()}
+ function drawGrid(){ctx.save();ctx.strokeStyle='#d6f1d0';ctx.globalAlpha=.12;ctx.lineWidth=1;for(let x=0;x<=W;x+=CELL){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=0;y<=H;y+=CELL){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}ctx.restore()}
+ function drawTower(t){ctx.save();ctx.translate(t.x,t.y);ctx.fillStyle='#17251e';ctx.beginPath();ctx.ellipse(0,15,21,9,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#8a5739';ctx.beginPath();ctx.arc(0,0,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#bd8152';ctx.beginPath();ctx.arc(-5,-5,10,0,Math.PI*2);ctx.fill();ctx.font='22px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('🐵',0,-1);ctx.strokeStyle='#dce8e0';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(11,-10);ctx.lineTo(19,-19);ctx.moveTo(14,-3);ctx.lineTo(24,-7);ctx.stroke();ctx.restore()}
+ function draw(){ctx.clearRect(0,0,W,H);ctx.fillStyle='#47764d';ctx.fillRect(0,0,W,H);
+  // Subtle grass variation
+  for(let y=12;y<H;y+=80)for(let x=12;x<W;x+=80){ctx.fillStyle='#ffffff0a';ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fill()}
+  drawPath();drawGrid();
+  if(mouse.inside&&placing){const p=snap(mouse);const ok=valid(p);ctx.save();ctx.fillStyle=ok?'#9cf36b55':'#ff666655';ctx.fillRect(p.x-CELL/2+2,p.y-CELL/2+2,CELL-4,CELL-4);ctx.beginPath();ctx.arc(p.x,p.y,RANGE,0,Math.PI*2);ctx.fillStyle=ok?'#a7ec631c':'#ff77771c';ctx.fill();ctx.strokeStyle=ok?'#b7ff86aa':'#ff8888aa';ctx.lineWidth=2;ctx.stroke();ctx.restore()}
+  towers.forEach(drawTower);
+  if(mouse.inside&&!placing){const p=snap(mouse);const t=towers.find(v=>v.x===p.x&&v.y===p.y);if(t){ctx.beginPath();ctx.arc(t.x,t.y,RANGE,0,Math.PI*2);ctx.strokeStyle='#d9f5a8aa';ctx.lineWidth=2;ctx.stroke()}}
+ }
+ function updateUI(){cashEl.textContent='$'+cash;countEl.textContent=towers.length;spikeButton.disabled=cash<COST&& !placing;spikeButton.classList.toggle('active',placing)}
+ function setMessage(s){messageEl.textContent=s}
+ function pointerPosition(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+ canvas.addEventListener('pointermove',e=>{mouse=pointerPosition(e);mouse.inside=true;draw()});
+ canvas.addEventListener('pointerleave',()=>{mouse.inside=false;draw()});
+ canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!placing)return;const p=snap(pointerPosition(e));if(!valid(p)){setMessage(cash<COST?'Not enough cash for a Spike Chimp.':'That tile is blocked. Choose an open grass tile.');return}towers.push({x:p.x,y:p.y,type:'spike-chimp'});cash-=COST;updateUI();setMessage('Spike Chimp placed! Choose another tile or cancel placement.');draw()});
+ spikeButton.addEventListener('click',()=>{placing=true;updateUI();setMessage('Spike Chimp selected. Green tiles are valid placement spots.');draw()});
+ cancelButton.addEventListener('click',()=>{placing=false;updateUI();setMessage('Placement cancelled. Select Spike Chimp to place another.');draw()});
+ updateUI();draw();
+})();
+</script>
+</body>
+</html>
